@@ -1,0 +1,59 @@
+# === Byte-compiled / Python Cache ===
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# === Ambientes Virtuais (Virtual Environments) ===
+.venv/
+venv/
+ENV/
+env/
+env.bak/
+venv.bak/
+
+# === Variáveis de Ambiente e Segredos ===
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# === Banco de Dados Local (SQLite/Alembic) e Logs ===
+*.db
+*.sqlite3
+*.sqlite
+sql_app.db
+*.log
+
+# === VS Code / IDEs / Sistema Operacional ===
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
+
+# === Testes, Cobertura e Estresse (Pytest e Locust) ===
+.pytest_cache/
+.coverage
+htmlcov/
+.nox/
+.tox/
+report_*.html
+*.html
+
+# === Builds e Pacotes ===
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
