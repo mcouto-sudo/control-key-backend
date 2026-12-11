@@ -161,7 +161,9 @@ def consult_sso_session(cookie_value: str) -> dict[str, Any] | None | bool:
         "Cookie": f"{cookie_name}={cookie_value}",
     }
     ca_bundle = getattr(settings, "SSO_CA_BUNDLE", None)
-    verify: bool | str = ca_bundle if isinstance(ca_bundle, str) and ca_bundle.strip() else True
+    verify: bool | str = (
+        ca_bundle if isinstance(ca_bundle, str) and ca_bundle.strip() else True
+    )
 
     try:
         with httpx.Client(
@@ -268,7 +270,7 @@ def _sync_local_operator(db: Session, sso_user: dict[str, Any]):
     registration = (numcad or login or "SSO_USER")[:20]
     display_name = str(sso_user.get("display_name") or login or "Usuário SSO")[:100]
     email = str(sso_user.get("mail") or "").strip()
-    role = "admin" if has_permission(sso_user, scope="admin") else "operator"
+    is_admin = has_permission(sso_user, scope="admin")
     now = datetime.now(timezone.utc).replace(tzinfo=None)
 
     candidates = [c for c in {registration, login} if c]
@@ -320,13 +322,40 @@ def _sync_local_operator(db: Session, sso_user: dict[str, Any]):
                     user_id=operator.id,
                     email=email[:100],
                     password_hash=secrets.token_hex(32),
-                    role=role,
                     last_login=now,
                 )
                 db.add(sys_user)
+                db.flush()
         else:
-            sys_user.role = role
             sys_user.last_login = now
+
+        if sys_user and is_admin:
+            try:
+                from app.models.permission import Role, SystemUserRole
+
+                admin_role = (
+                    db.query(Role)
+                    .filter(Role.code.in_(["admin", "ADMIN", "administrator", "ADMINISTRATOR"]))
+                    .first()
+                )
+                if admin_role:
+                    existing_link = (
+                        db.query(SystemUserRole)
+                        .filter(
+                            SystemUserRole.system_user_id == sys_user.id,
+                            SystemUserRole.role_id == admin_role.id,
+                        )
+                        .first()
+                    )
+                    if not existing_link:
+                        db.add(
+                            SystemUserRole(
+                                system_user_id=sys_user.id,
+                                role_id=admin_role.id,
+                            )
+                        )
+            except Exception:
+                logger.debug("[sso] vínculo automático de role admin ignorado", exc_info=True)
 
     db.commit()
     db.refresh(operator)
