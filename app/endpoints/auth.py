@@ -2,14 +2,16 @@ from urllib.parse import quote, urlparse, urlunparse
 
 from fastapi import APIRouter, Depends, Request, Response, status
 from fastapi.responses import JSONResponse, RedirectResponse
+from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.core.database import get_db
 from app.core.sso import (
     build_current_url,
     clear_sso_cache,
     get_current_operator,
-    has_permission,
 )
+from app.repositories.user_repository import UserRepository
 from app.schemas.auth_schema import (
     AuthMePayload,
     AuthMeResponse,
@@ -19,6 +21,7 @@ from app.schemas.auth_schema import (
     SsoFallbackLoginResponse,
     SsoUserResponse,
 )
+from app.services.auth_service import AuthService
 
 router = APIRouter()
 
@@ -45,11 +48,19 @@ def _sanitize_sso_redirect(request: Request, candidate: str | None) -> str:
     response_model=AuthMeResponse,
     status_code=status.HTTP_200_OK,
 )
-def get_me(request: Request, operator=Depends(get_current_operator)) -> AuthMeResponse:
-    """Retorna os dados da sessão SSO autenticada sem expor campos sensíveis."""
+def get_me(
+    request: Request,
+    db: Session = Depends(get_db),
+    operator=Depends(get_current_operator),
+) -> AuthMeResponse:
+    """Retorna os dados da sessão SSO autenticada consultando admin no banco via AuthService."""
     sso_user = getattr(operator, "sso_user", {}) or {}
     raw_login = sso_user.get("login") or sso_user.get("sam_account_name") or ""
     normalized_login = str(raw_login).lower().strip() or None
+
+    user_repository = UserRepository(db)
+    auth_service = AuthService(db=db, user_repository=user_repository)
+    is_admin = auth_service.is_user_admin(sso_user=sso_user, operator=operator)
 
     # Nunca retornar cpf ou numcad para o navegador
     safe_user = SsoUserResponse(
@@ -61,7 +72,7 @@ def get_me(request: Request, operator=Depends(get_current_operator)) -> AuthMeRe
         department=sso_user.get("department"),
         title=sso_user.get("title"),
         office=sso_user.get("office"),
-        is_admin=has_permission(sso_user, scope="admin"),
+        is_admin=is_admin,
     )
     payload = AuthMePayload(authenticated=True, user=safe_user)
     return AuthMeResponse(

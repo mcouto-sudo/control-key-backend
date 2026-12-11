@@ -1,5 +1,15 @@
 import uuid
-from sqlalchemy import Column, DateTime, Enum, ForeignKey, Integer, String, Text, TIMESTAMP, func
+from sqlalchemy import (
+    Column,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    TIMESTAMP,
+    func,
+)
 from sqlalchemy.orm import relationship
 from app.core.database import Base
 
@@ -106,11 +116,6 @@ class SystemUser(Base):
     )
     email = Column(String(100), unique=True, nullable=False)
     password_hash = Column(String(255), nullable=False)
-    role = Column(
-        Enum("operator", "admin", name="system_user_role_enum"),
-        default="operator",
-        nullable=True,
-    )
     last_login = Column(DateTime, nullable=True)
     created_at = Column(
         TIMESTAMP,
@@ -119,3 +124,18 @@ class SystemUser(Base):
     )
 
     user = relationship("User", back_populates="system_user")
+    user_roles = relationship(
+        "SystemUserRole",
+        back_populates="system_user",
+        cascade="all, delete-orphan",
+    )
+    user_permissions = relationship(
+        "SystemUserPermission",
+        back_populates="system_user",
+        cascade="all, delete-orphan",
+    )
+    user_screens = relationship(
+        "SystemUserScreen",
+        back_populates="system_user",
+        cascade="all, delete-orphan",
+    )

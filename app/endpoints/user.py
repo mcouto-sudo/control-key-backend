@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.sso import get_current_operator
+from app.core.permissions import require_any_permission, require_permission
 from app.models.user import User
 from app.schemas.user_schema import (
     UserCreateRequest,
@@ -27,7 +27,7 @@ def list_users(
     user_type: str | None = Query(None),
     department_public_id: str | None = Query(None),
     db: Session = Depends(get_db),
-    _: User = Depends(get_current_operator),
+    _: User = Depends(require_permission("collaborators.view")),
 ):
     service = UserService(db)
     result = service.list_users(
@@ -47,7 +47,7 @@ def list_users(
 @router.get("/stats", response_model=UserStatsResponse)
 def get_user_stats(
     db: Session = Depends(get_db),
-    _: User = Depends(get_current_operator),
+    _: User = Depends(require_permission("collaborators.view")),
 ):
     service = UserService(db)
     stats = service.get_user_stats()
@@ -61,7 +61,7 @@ def get_user_stats(
 @router.post("/sync-sso")
 def sync_users_from_sso(
     db: Session = Depends(get_db),
-    _: User = Depends(get_current_operator),
+    _: User = Depends(require_permission("collaborators.create")),
 ):
     service = UserService(db)
     summary = service.sync_all_from_sso()
@@ -76,7 +76,9 @@ def sync_users_from_sso(
 def lookup_or_register_by_registration(
     registration_number: str,
     db: Session = Depends(get_db),
-    _: User = Depends(get_current_operator),
+    _: User = Depends(
+        require_any_permission("collaborators.view", "movements.checkout", "movements.checkin")
+    ),
 ):
     service = UserService(db)
     item = service.find_or_provision_by_registration(
@@ -93,7 +95,7 @@ def lookup_or_register_by_registration(
 def get_user_qrcode(
     user_public_id: str,
     db: Session = Depends(get_db),
-    _: User = Depends(get_current_operator),
+    _: User = Depends(require_permission("collaborators.view")),
 ):
     service = UserService(db)
     item = service.get_user_qrcode(user_public_id=user_public_id)
@@ -108,7 +110,7 @@ def get_user_qrcode(
 def get_user_only(
     user_public_id: str,
     db: Session = Depends(get_db),
-    _: User = Depends(get_current_operator),
+    _: User = Depends(require_permission("collaborators.view")),
 ):
     service = UserService(db)
     item = service.get_user_only(user_public_id=user_public_id)
@@ -123,7 +125,7 @@ def get_user_only(
 def get_user(
     user_public_id: str,
     db: Session = Depends(get_db),
-    _: User = Depends(get_current_operator),
+    _: User = Depends(require_permission("collaborators.view")),
 ):
     service = UserService(db)
     item = service.get_user_by_public_id(user_public_id=user_public_id)
@@ -138,7 +140,7 @@ def get_user(
 def create_user(
     payload: UserCreateRequest,
     db: Session = Depends(get_db),
-    _: User = Depends(get_current_operator),
+    _: User = Depends(require_permission("collaborators.create")),
 ):
     service = UserService(db)
     item = service.create_user(payload=payload.data)
@@ -154,7 +156,7 @@ def update_user(
     user_public_id: str,
     payload: UserUpdateRequest,
     db: Session = Depends(get_db),
-    _: User = Depends(get_current_operator),
+    _: User = Depends(require_permission("collaborators.update")),
 ):
     service = UserService(db)
     item = service.update_user(user_public_id=user_public_id, payload=payload.data)
@@ -169,7 +171,7 @@ def update_user(
 def delete_user(
     user_public_id: str,
     db: Session = Depends(get_db),
-    _: User = Depends(get_current_operator),
+    _: User = Depends(require_permission("collaborators.delete")),
 ):
     service = UserService(db)
     service.delete_user(user_public_id=user_public_id)

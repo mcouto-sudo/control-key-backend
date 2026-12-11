@@ -2,6 +2,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.permissions import require_any_permission, require_permission
+from app.models.user import User
 from app.schemas.base_schema import APIResponse
 from app.schemas.key_schema import (
     KeyBatchQrCodeRequest,
@@ -33,6 +35,7 @@ def get_key_service(db: Session = Depends(get_db)) -> KeyService:
 def search_keys(
     params: KeysFilterParams = Depends(),
     service: KeyService = Depends(get_key_service),
+    _: User = Depends(require_any_permission("keys.view", "movements.view")),
 ) -> KeysPaginatedResponse:
     try:
         paginated_data = service.search_keys_paginated(params)
@@ -57,6 +60,7 @@ def search_keys(
 )
 def get_key_stats(
     service: KeyService = Depends(get_key_service),
+    _: User = Depends(require_permission("keys.view")),
 ) -> KeyStatsResponse:
     stats = service.get_key_stats()
     return KeyStatsResponse(
@@ -74,6 +78,7 @@ def get_key_stats(
 def get_keys_qrcodes_batch(
     payload: KeyBatchQrCodeRequest,
     service: KeyService = Depends(get_key_service),
+    _: User = Depends(require_permission("keys.view")),
 ) -> KeyQrCodeListResponse:
     try:
         items = service.get_keys_qrcodes_batch(payload.data.key_public_ids)
@@ -99,6 +104,7 @@ def get_keys_qrcodes_batch(
 def get_key_qrcode(
     key_public_id: str,
     service: KeyService = Depends(get_key_service),
+    _: User = Depends(require_permission("keys.view")),
 ) -> KeyQrCodeResponse:
     qr_data = service.get_key_qrcode(key_public_id)
     return KeyQrCodeResponse(
@@ -116,6 +122,7 @@ def get_key_qrcode(
 def get_key_only(
     key_public_id: str,
     service: KeyService = Depends(get_key_service),
+    _: User = Depends(require_permission("keys.view")),
 ) -> KeyOnlyResponse:
     key_data = service.get_key_only(key_public_id)
     return KeyOnlyResponse(
@@ -133,6 +140,7 @@ def get_key_only(
 def get_key(
     key_public_id: str,
     service: KeyService = Depends(get_key_service),
+    _: User = Depends(require_permission("keys.view")),
 ) -> KeyResponse:
     key = service.get_key(key_public_id)
     return KeyResponse(
@@ -147,11 +155,12 @@ def create_key(
     payload: KeyCreateRequest,
     request: Request,
     service: KeyService = Depends(get_key_service),
+    operator: User = Depends(require_permission("keys.create")),
 ) -> KeyResponse:
     ip = request.client.host if request.client else None
     key = service.create_key(
         payload=payload.data,
-        operator=None,
+        operator=operator,
         ip_address=ip,
     )
     return KeyResponse(
@@ -171,12 +180,13 @@ def update_key(
     payload: KeyUpdateRequest,
     request: Request,
     service: KeyService = Depends(get_key_service),
+    operator: User = Depends(require_permission("keys.update")),
 ) -> KeyResponse:
     ip = request.client.host if request.client else None
     key = service.update_key(
         key_public_id=key_public_id,
         payload=payload.data,
-        operator=None,
+        operator=operator,
         ip_address=ip,
     )
     return KeyResponse(
@@ -195,11 +205,12 @@ def delete_key(
     key_public_id: str,
     request: Request,
     service: KeyService = Depends(get_key_service),
+    operator: User = Depends(require_permission("keys.delete")),
 ) -> APIResponse[None]:
     ip = request.client.host if request.client else None
     service.delete_key(
         key_public_id=key_public_id,
-        operator=None,
+        operator=operator,
         ip_address=ip,
     )
     return APIResponse(

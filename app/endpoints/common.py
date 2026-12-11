@@ -3,6 +3,8 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.sso import get_current_operator
+from app.models.user import User
 from app.schemas.base_schema import APIResponse
 from app.schemas.common_schema import (
     CommonJobOptionListResponse,
@@ -27,6 +29,7 @@ def get_common_service(db: Session = Depends(get_db)) -> CommonService:
 )
 def get_common_keys(
     common_service: CommonService = Depends(get_common_service),
+    _: User = Depends(get_current_operator),
 ) -> CommonKeyOptionListResponse:
     """Endpoint reutilizável para listar chaves (code, nome, bloco e andar)."""
     keys = common_service.get_keys_options()
@@ -44,6 +47,7 @@ def get_common_keys(
 )
 def get_common_blocks(
     common_service: CommonService = Depends(get_common_service),
+    _: User = Depends(get_current_operator),
 ) -> CommonLocationOptionListResponse:
     """Endpoint reutilizável para listar blocos (public_id, nome e has_floors)."""
     blocks = common_service.get_blocks_options()
@@ -64,6 +68,7 @@ def get_common_floors(
         None, description="Filtra os andares vinculados a um bloco (public_id)"
     ),
     common_service: CommonService = Depends(get_common_service),
+    _: User = Depends(get_current_operator),
 ) -> CommonLocationOptionListResponse:
     """Endpoint reutilizável para listar andares (public_id e nome)."""
     floors = common_service.get_floors_options(block_public_id=block_public_id)
@@ -84,6 +89,7 @@ def get_common_statuses(
         None, description="Filtro opcional por entidade (ex: KEY, BLOCK, FLOOR)"
     ),
     common_service: CommonService = Depends(get_common_service),
+    _: User = Depends(get_current_operator),
 ) -> CommonStatusOptionListResponse:
     """Endpoint reutilizável para listar status (public_id e name)."""
     statuses = common_service.get_statuses_options(entity=entity)
@@ -107,6 +113,7 @@ def get_common_users(
         None, description="Filtra por requester ou system_user"
     ),
     common_service: CommonService = Depends(get_common_service),
+    _: User = Depends(get_current_operator),
 ) -> CommonUserOptionListResponse:
     """Endpoint reutilizável para listar usuários/colaboradores."""
     data = common_service.list_users_options(search=search, user_type=user_type)
@@ -127,6 +134,7 @@ def get_common_jobs(
         None, description="Busca opcional por nome do cargo"
     ),
     common_service: CommonService = Depends(get_common_service),
+    _: User = Depends(get_current_operator),
 ) -> CommonJobOptionListResponse:
     """Endpoint reutilizável para listar cargos (public_id e name)."""
     jobs = common_service.get_jobs_options(search=search)

@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session, joinedload, load_only
 
 from app.models.key_movement import KeyMovement
 from app.models.location import Department
+from app.models.permission import Role, SystemUserRole
 from app.models.status import Status
 from app.models.user import Job, Requester, SystemUser, User
 
@@ -24,7 +25,9 @@ class UserRepository:
                 joinedload(User.status),
                 joinedload(User.requester).joinedload(Requester.department),
                 joinedload(User.requester).joinedload(Requester.job),
-                joinedload(User.system_user),
+                joinedload(User.system_user)
+                .joinedload(SystemUser.user_roles)
+                .joinedload(SystemUserRole.role),
             )
         )
 
@@ -70,25 +73,38 @@ class UserRepository:
 
     def get_only(self, public_id: str) -> Optional[dict[str, Any]]:
         """Busca apenas os campos essenciais para preenchimento do formulário de edição (sem qr_code)."""
-        row = (
-            self.db.query(
-                User.public_id,
-                User.registration_number,
-                User.name,
-                User.user_type,
-                Status.public_id.label("status_public_id"),
-                Job.public_id.label("job_public_id"),
-                Department.public_id.label("department_public_id"),
-                Requester.document_number,
-                Requester.phone,
-                SystemUser.email,
-                SystemUser.role,
+        user = (
+            self.db.query(User)
+            .options(
+                load_only(
+                    User.id,
+                    User.public_id,
+                    User.registration_number,
+                    User.name,
+                    User.user_type,
+                    User.status_id,
+                ),
+                joinedload(User.status).load_only(Status.id, Status.public_id),
+                joinedload(User.requester)
+                .load_only(
+                    Requester.user_id,
+                    Requester.document_number,
+                    Requester.phone,
+                    Requester.department_id,
+                    Requester.job_id,
+                )
+                .joinedload(Requester.job)
+                .load_only(Job.id, Job.public_id),
+                joinedload(User.requester)
+                .joinedload(Requester.department)
+                .load_only(Department.id, Department.public_id),
+                joinedload(User.system_user)
+                .load_only(SystemUser.id, SystemUser.user_id, SystemUser.email)
+                .joinedload(SystemUser.user_roles)
+                .load_only(SystemUserRole.id, SystemUserRole.system_user_id, SystemUserRole.role_id)
+                .joinedload(SystemUserRole.role)
+                .load_only(Role.id, Role.code),
             )
-            .outerjoin(User.status)
-            .outerjoin(User.requester)
-            .outerjoin(Requester.job)
-            .outerjoin(Requester.department)
-            .outerjoin(User.system_user)
             .filter(
                 User.public_id == public_id,
                 self._not_deleted_filter(),
@@ -96,31 +112,36 @@ class UserRepository:
             .first()
         )
 
-        if not row:
+        if not user:
             return None
 
-        job_public_id = getattr(row, "job_public_id", None) or getattr(
-            row, "public_job_id", None
-        )
-        department_public_id = getattr(
-            row, "department_public_id", None
-        ) or getattr(row, "public_department_id", None)
-        status_public_id = getattr(row, "status_public_id", None) or getattr(
-            row, "public_status_id", None
-        )
+        requester = user.requester
+        system_user = user.system_user
+        primary_role_code = None
+        if system_user and getattr(system_user, "user_roles", None):
+            for ur in system_user.user_roles:
+                if getattr(ur, "role", None) and getattr(ur.role, "code", None):
+                    primary_role_code = ur.role.code.lower()
+                    break
 
         return {
-            "public_id": row.public_id,
-            "registration_number": row.registration_number,
-            "name": row.name,
-            "user_type": row.user_type,
-            "status_public_id": status_public_id,
-            "job_public_id": job_public_id,
-            "department_public_id": department_public_id,
-            "document_number": row.document_number,
-            "phone": row.phone,
-            "email": row.email,
-            "role": row.role,
+            "public_id": user.public_id,
+            "registration_number": user.registration_number,
+            "name": user.name,
+            "user_type": user.user_type,
+            "status_public_id": user.status.public_id if user.status else None,
+            "job_public_id": (
+                requester.job.public_id if requester and requester.job else None
+            ),
+            "department_public_id": (
+                requester.department.public_id
+                if requester and requester.department
+                else None
+            ),
+            "document_number": requester.document_number if requester else None,
+            "phone": requester.phone if requester else None,
+            "email": system_user.email if system_user else None,
+            "role": primary_role_code,
         }
 
     def get_by_registration_number(self, registration_number: str) -> Optional[User]:
@@ -133,6 +154,30 @@ class UserRepository:
             .first()
         )
 
+    def get_by_login_or_mail(
+        self,
+        login: Optional[str] = None,
+        mail: Optional[str] = None,
+    ) -> Optional[User]:
+        clean_login = (login or "").strip()
+        clean_mail = (mail or "").strip()
+        if not clean_login and not clean_mail:
+            return None
+
+        filters = []
+        if clean_login:
+            filters.append(func.lower(User.registration_number) == clean_login.lower())
+            filters.append(func.lower(SystemUser.email) == clean_login.lower())
+        if clean_mail:
+            filters.append(func.lower(SystemUser.email) == clean_mail.lower())
+
+        return (
+            self._base_query()
+            .outerjoin(User.system_user)
+            .filter(or_(*filters))
+            .first()
+        )
+
     def list_paginated(
         self,
         page: int = 1,
@@ -142,7 +187,6 @@ class UserRepository:
         department_public_id: Optional[str] = None,
         job_public_id: Optional[str] = None,
     ) -> Tuple[list[User], int]:
-        # Carrega apenas os campos necessários para a tabela, omitindo qr_code Base64
         query = (
             self.db.query(User)
             .filter(self._not_deleted_filter())
@@ -168,11 +212,20 @@ class UserRepository:
                 joinedload(User.requester)
                 .joinedload(Requester.job)
                 .load_only(Job.id, Job.name),
-                joinedload(User.system_user).load_only(
+                joinedload(User.system_user)
+                .load_only(
+                    SystemUser.id,
                     SystemUser.user_id,
                     SystemUser.email,
-                    SystemUser.role,
-                ),
+                )
+                .joinedload(SystemUser.user_roles)
+                .load_only(
+                    SystemUserRole.id,
+                    SystemUserRole.system_user_id,
+                    SystemUserRole.role_id,
+                )
+                .joinedload(SystemUserRole.role)
+                .load_only(Role.id, Role.code, Role.name),
             )
             .outerjoin(User.requester)
             .outerjoin(Requester.department)

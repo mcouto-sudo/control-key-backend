@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, Query, Request, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.sso import get_current_operator
+from app.core.permissions import require_permission
 from app.models.user import User
 from app.schemas.key_movement_schema import (
     KeyBoardResponse,
@@ -22,7 +22,7 @@ def list_key_movements(
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=200),
     db: Session = Depends(get_db),
-    _: User = Depends(get_current_operator),
+    _: User = Depends(require_permission("movements.view")),
 ):
     service = KeyMovementService(db)
     result = service.list_movements(page=page, page_size=page_size)
@@ -39,7 +39,7 @@ def get_key_board(
     status_filter: str = Query("ALL"),
     top_limit: int = Query(10, ge=1, le=50),
     db: Session = Depends(get_db),
-    _: User = Depends(get_current_operator),
+    _: User = Depends(require_permission("movements.view")),
 ):
     service = KeyMovementService(db)
     result = service.get_board(
@@ -63,7 +63,7 @@ def checkout_key(
     payload: KeyCheckoutRequest,
     request: Request,
     db: Session = Depends(get_db),
-    operator: User = Depends(get_current_operator),
+    operator: User = Depends(require_permission("movements.checkout")),
 ):
     service = KeyMovementService(db)
     ip = request.client.host if request.client else None
@@ -89,7 +89,7 @@ def checkin_key(
     payload: KeyCheckinRequest,
     request: Request,
     db: Session = Depends(get_db),
-    operator: User = Depends(get_current_operator),
+    operator: User = Depends(require_permission("movements.checkin")),
 ):
     service = KeyMovementService(db)
     ip = request.client.host if request.client else None
